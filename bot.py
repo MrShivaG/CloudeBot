@@ -82,8 +82,9 @@ _active_job:   Optional[JobEntry] = None    # currently running job
 _jobs_by_id:   dict[str, JobEntry] = {}     # all jobs (for /status, /cancel)
 _queue_lock    = threading.Lock()           # protects _queue / _active_job
 
-# A reference to the running Application, set in main().
-_app: Optional[Application] = None
+# A reference to the running Application and its event loop, set in main().
+_app:       Optional[Application] = None
+_event_loop: Optional[asyncio.AbstractEventLoop] = None
 
 
 # ── helpers ───────────────────────────────────────────────────────────────────
@@ -92,8 +93,8 @@ def _is_admin(update: Update) -> bool:
 
 
 def _send_to_admin(text: str):
-    """Thread-safe fire-and-forget message to the admin."""
-    if _app is None:
+    """Thread-safe fire-and-forget message to the admin (called from worker threads)."""
+    if _app is None or _event_loop is None:
         return
     asyncio.run_coroutine_threadsafe(
         _app.bot.send_message(
@@ -101,7 +102,7 @@ def _send_to_admin(text: str):
             text       = text,
             parse_mode = ParseMode.MARKDOWN,
         ),
-        _app.loop,
+        _event_loop,
     )
 
 
@@ -349,7 +350,7 @@ def _quick_validate(d: dict):
 
 # ── entry point ───────────────────────────────────────────────────────────────
 def main():
-    global _app
+    global _app, _event_loop
 
     app = (
         Application.builder()
@@ -358,6 +359,9 @@ def main():
     )
 
     _app = app
+    # Capture the running event loop so worker threads can schedule coroutines
+    # onto it via asyncio.run_coroutine_threadsafe (PTB v21 removed Application.loop).
+    _event_loop = asyncio.get_event_loop()
 
     app.add_handler(CommandHandler("start",  cmd_start))
     app.add_handler(CommandHandler("help",   cmd_help))

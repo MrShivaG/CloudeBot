@@ -12,7 +12,7 @@ google-auth-oauthlib>=1.2.1
 google-api-python-client>=2.136.0
 
 # ── Telegram bot ───────────────────────────────────────────────────────────────
-python-telegram-bot==20.8
+python-telegram-bot>=21.0
 
 # ── Job scheduler (upload scheduling) ─────────────────────────────────────────
 APScheduler==3.11.3
