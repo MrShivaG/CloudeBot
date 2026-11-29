@@ -89,6 +89,10 @@ _event_loop: Optional[asyncio.AbstractEventLoop] = None
 # When True, the next document the admin sends is saved as a cookies file.
 _awaiting_cookies: bool = False
 
+# Two-step state for /upload: first collect JSON, then the video file.
+_awaiting_upload_json:  bool = False
+_awaiting_upload_video: Optional[dict] = None  # holds parsed job_data between steps
+
 
 # ── helpers ───────────────────────────────────────────────────────────────────
 def _is_admin(update: Update) -> bool:
@@ -166,11 +170,16 @@ async def cmd_start(update: Update, context: ContextTypes.DEFAULT_TYPE):
         return
     await update.message.reply_text(
         "👋 *Reel Builder Bot*\n\n"
-        "Send me a `reel_data.json` file to queue a new job.\n\n"
-        "*Commands:*\n"
+        "*Queue a job (YouTube URL):*\n"
+        "  Send a `reel_data.json` file \\(with `url` field\\)\n\n"
+        "*Queue a job (local video):*\n"
+        "  1\\. /upload — start upload mode\n"
+        "  2\\. Send the `reel_data.json` \\(no `url` needed\\)\n"
+        "  3\\. Send the video file\n\n"
+        "*Other commands:*\n"
         "  /status — show job queue & running job\n"
         "  /cancel `<job_id>` — cancel a queued job\n"
-        "  /cookies — upload a fresh YouTube cookies.txt file\n"
+        "  /cookies — upload a fresh cookies\\.txt\n"
         "  /help — this message",
         parse_mode=ParseMode.MARKDOWN,
     )
@@ -282,12 +291,100 @@ async def cmd_cookies(update: Update, context: ContextTypes.DEFAULT_TYPE):
     )
 
 
+# ── upload command ────────────────────────────────────────────────────────────
+async def cmd_upload(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    if not _is_admin(update):
+        return
+    global _awaiting_upload_json, _awaiting_upload_video
+    _awaiting_upload_json  = True
+    _awaiting_upload_video = None
+    await update.message.reply_text(
+        "📂 *Local video upload mode*\n\n"
+        "*Step 1 of 2:* Send your `reel_data.json`\n"
+        "\\(The `url` field is not required — leave it out or set it to `\"\"`\\)\n\n"
+        "Make sure `starts`, `ends`, `template`, `Title`, `schedule` and `token` are set.",
+        parse_mode=ParseMode.MARKDOWN,
+    )
+
+
+# ── video file handler ────────────────────────────────────────────────────────
+async def handle_video(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    """Receives the video file in step 2 of the /upload flow."""
+    if not _is_admin(update):
+        return
+
+    global _awaiting_upload_video
+
+    if _awaiting_upload_video is None:
+        await update.message.reply_text(
+            "⚠️ No pending upload session. Use /upload to start."
+        )
+        return
+
+    job_data = _awaiting_upload_video
+    _awaiting_upload_video = None
+
+    # Accept video sent as a file (Document) OR as a compressed video (Video).
+    video_obj = update.message.video or update.message.document
+    if video_obj is None:
+        await update.message.reply_text("⚠️ Could not read the video. Send it as a file (not compressed).")
+        return
+
+    file_name = getattr(video_obj, "file_name", None) or "video.mp4"
+    await update.message.reply_text(f"📥 Receiving video `{file_name}`… (this may take a moment)",
+                                    parse_mode=ParseMode.MARKDOWN)
+
+    # Save to a persistent location (not temp — job_runner needs it to exist during pipeline).
+    video_dir = Path("uploads")
+    video_dir.mkdir(parents=True, exist_ok=True)
+    job_id    = new_job_id()
+    dest      = video_dir / f"{job_id}_{file_name}"
+
+    try:
+        tg_file = await context.bot.get_file(video_obj.file_id)
+        await tg_file.download_to_drive(str(dest))
+    except Exception as exc:
+        await update.message.reply_text(f"❌ Failed to save video: {exc}")
+        return
+
+    size_mb = dest.stat().st_size / (1024 * 1024)
+    await update.message.reply_text(
+        f"✅ Video saved \\({size_mb:.1f} MB\\)\\. Queueing job…",
+        parse_mode=ParseMode.MARKDOWN,
+    )
+
+    # Inject the local path into job_data so job_runner skips the download step.
+    job_data["local_video"] = str(dest)
+
+    entry = JobEntry(
+        job_id = job_id,
+        name   = file_name,
+        runner = JobRunner(job_data, job_id, _send_to_admin),
+        status = "queued",
+    )
+    _jobs_by_id[job_id] = entry
+
+    with _queue_lock:
+        _queue.append(entry)
+
+    queue_pos = len(_queue)
+    await update.message.reply_text(
+        f"✅ Job queued\\!\n"
+        f"🆔 Job ID: `{job_id}`\n"
+        f"📄 Video: `{file_name}`\n"
+        f"📌 Position in queue: *{queue_pos}*\n\n"
+        f"Use /status to track progress\\.",
+        parse_mode=ParseMode.MARKDOWN,
+    )
+    _start_next_job()
+
+
 # ── document handler (the main intake) ───────────────────────────────────────
 async def handle_document(update: Update, context: ContextTypes.DEFAULT_TYPE):
     if not _is_admin(update):
         return
 
-    global _awaiting_cookies
+    global _awaiting_cookies, _awaiting_upload_json, _awaiting_upload_video
     doc: Document = update.message.document
 
     # ── cookies upload mode ───────────────────────────────────────────────────
@@ -322,10 +419,52 @@ async def handle_document(update: Update, context: ContextTypes.DEFAULT_TYPE):
             await update.message.reply_text(f"❌ Failed to save cookies: {exc}")
         return
 
+    # ── upload flow: step 1 — receive the JSON ────────────────────────────────
+    if _awaiting_upload_json:
+        _awaiting_upload_json = False
+
+        if not doc.file_name or not doc.file_name.endswith(".json"):
+            await update.message.reply_text(
+                "⚠️ Expected a `.json` file. Upload mode cancelled.\n"
+                "Run /upload again."
+            )
+            return
+
+        await update.message.reply_text("📥 Got the JSON. Validating…")
+        tg_file  = await context.bot.get_file(doc.file_id)
+        tmp_path = Path(tempfile.mktemp(suffix=".json", prefix="reel_upload_"))
+        try:
+            await tg_file.download_to_drive(str(tmp_path))
+            job_data = load_job_data(str(tmp_path))
+        except json.JSONDecodeError as exc:
+            await update.message.reply_text(f"❌ Invalid JSON: {exc}")
+            return
+        except Exception as exc:
+            await update.message.reply_text(f"❌ Could not read file: {exc}")
+            return
+        finally:
+            tmp_path.unlink(missing_ok=True)
+
+        # Validate without requiring 'url'
+        try:
+            _quick_validate(job_data, require_url=False)
+        except ValueError as exc:
+            await update.message.reply_text(f"❌ Validation error:\n{exc}")
+            return
+
+        _awaiting_upload_video = job_data
+        await update.message.reply_text(
+            "✅ JSON looks good\\!\n\n"
+            "*Step 2 of 2:* Now send the video file\\.\n"
+            "Send it as a *file* \\(not compressed\\) for best quality\\.",
+            parse_mode=ParseMode.MARKDOWN,
+        )
+        return
+
     # ── normal job JSON intake ────────────────────────────────────────────────
     if not doc.file_name or not doc.file_name.endswith(".json"):
         await update.message.reply_text(
-            "⚠️ Send a `.json` file to queue a job, or /cookies to upload cookies."
+            "⚠️ Send a `.json` file to queue a job, or /upload to upload a local video."
         )
         return
 
@@ -381,10 +520,12 @@ async def handle_document(update: Update, context: ContextTypes.DEFAULT_TYPE):
     _start_next_job()
 
 
-def _quick_validate(d: dict):
+def _quick_validate(d: dict, require_url: bool = True):
     """Light validation before queuing — full validation happens in JobRunner."""
-    required = ("url", "token", "starts", "ends", "template", "Title", "schedule")
-    missing = [k for k in required if k not in d]
+    required_fields = ["token", "starts", "ends", "template", "Title", "schedule"]
+    if require_url:
+        required_fields.append("url")
+    missing = [k for k in required_fields if k not in d]
     if missing:
         raise ValueError(f"Missing fields: {', '.join(missing)}")
 
@@ -433,8 +574,12 @@ def main():
     app.add_handler(CommandHandler("status",  cmd_status))
     app.add_handler(CommandHandler("cancel",  cmd_cancel))
     app.add_handler(CommandHandler("cookies", cmd_cookies))
+    app.add_handler(CommandHandler("upload",  cmd_upload))
     app.add_handler(
         MessageHandler(filters.Document.ALL, handle_document)
+    )
+    app.add_handler(
+        MessageHandler(filters.VIDEO | filters.Document.VIDEO, handle_video)
     )
 
     log.info("Bot started. Polling for updates…")

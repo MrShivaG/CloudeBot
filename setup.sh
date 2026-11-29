@@ -81,6 +81,7 @@ echo "    bgutil provider ready at $BGUTIL_DIR"
 echo ""
 echo "[5/7] Creating runtime directories…"
 mkdir -p "$APP_DIR/downloads" \
+         "$APP_DIR/uploads" \
          "$APP_DIR/clips_out" \
          "$APP_DIR/reels_out" \
          "$APP_DIR/credentials" \

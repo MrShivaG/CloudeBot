@@ -5,6 +5,7 @@ cookies/
 
 # -- Runtime output dirs (created automatically at runtime) --------------------
 downloads/
+uploads/
 clips_out/
 reels_out/
 logs/

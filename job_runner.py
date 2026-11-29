@@ -89,7 +89,12 @@ class JobRunner:
     def _run(self):
         try:
             self._validate()
-            filepath  = self._step_download()
+            # Skip download if a local video path was injected by the bot.
+            if self.data.get("local_video"):
+                filepath = self.data["local_video"]
+                self.cb(f"📂 *Step 1/3* — Using uploaded video: `{Path(filepath).name}`")
+            else:
+                filepath = self._step_download()
             reel_paths = self._step_clip_and_render(filepath)
             self._step_schedule_uploads(reel_paths)
         except Exception as exc:
@@ -100,8 +105,10 @@ class JobRunner:
     def _validate(self):
         """Fail fast on bad JSON before touching ffmpeg."""
         d = self.data
-        required = ("url", "token", "starts", "ends", "template",
-                    "Title", "schedule")
+        # 'url' is optional when a local video is provided.
+        required = ["token", "starts", "ends", "template", "Title", "schedule"]
+        if not d.get("local_video"):
+            required.append("url")
         missing = [k for k in required if k not in d]
         if missing:
             raise ValueError(f"Missing required fields: {', '.join(missing)}")
@@ -286,9 +293,16 @@ class JobRunner:
 
     # ── cleanup ────────────────────────────────────────────────────────────────
     def _cleanup_working_dirs(self):
-        """Remove downloads and clips dirs right after rendering to free space."""
+        """Remove downloads and clips dirs right after rendering to free space.
+        Also remove the uploaded video file if one was used."""
         for d in (self.downloads_dir, self.clips_dir):
             shutil.rmtree(d, ignore_errors=True)
+        local_video = self.data.get("local_video")
+        if local_video:
+            try:
+                Path(local_video).unlink(missing_ok=True)
+            except Exception:
+                pass
 
     def _cleanup_reels_dir(self):
         """Remove the reels folder once every upload task has fired."""
