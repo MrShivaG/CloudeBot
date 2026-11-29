@@ -52,8 +52,11 @@ class YouTubeDownloader:
         output_path.mkdir(parents=True, exist_ok=True)
 
         options = {
-            # Download best video and audio streams
-            "format": "bestvideo*+bestaudio/best",
+            # Format fallback chain:
+            # 1. Best separate video+audio (merged to mkv)
+            # 2. Best single-file with both streams (e.g. mp4)
+            # 3. Any best available (last resort)
+            "format": "bestvideo+bestaudio/bestvideo*+bestaudio/best",
 
             # Preserve original quality and merge into MKV
             "merge_output_format": "mkv",
@@ -78,13 +81,8 @@ class YouTubeDownloader:
             # Fragment downloading
             "concurrent_fragment_downloads": 4,
 
-            # Quality preference
-            "format_sort": [
-                "res",
-                "fps",
-                "vcodec",
-                "acodec"
-            ],
+            # Quality preference (sort within the matched format group)
+            "format_sort": ["res", "fps", "vcodec:h264", "acodec:aac"],
 
             # FFmpeg location
             "ffmpeg_location": self.ffmpeg,
