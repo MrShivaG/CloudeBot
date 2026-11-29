@@ -7,10 +7,12 @@ set -euo pipefail
 APP_DIR="$(cd "$(dirname "$0")" && pwd)"
 VENV="$APP_DIR/.venv"
 SERVICE_NAME="reelbot"
+CURRENT_USER="$(whoami)"
 
 echo "======================================================"
 echo " Reel Builder — Ubuntu setup"
 echo " App dir : $APP_DIR"
+echo " User    : $CURRENT_USER"
 echo "======================================================"
 
 # ── 1. System packages ────────────────────────────────────────────────────────
@@ -68,7 +70,17 @@ fi
 # ── 6. Systemd service ────────────────────────────────────────────────────────
 echo ""
 echo "[6/6] Installing systemd service…"
-sudo cp "$APP_DIR/reelbot.service" "/etc/systemd/system/${SERVICE_NAME}.service"
+
+# Stop any looping failed instance first
+sudo systemctl stop "$SERVICE_NAME" 2>/dev/null || true
+
+# Substitute real paths and user into the service template
+sed \
+  -e "s|__USER__|${CURRENT_USER}|g" \
+  -e "s|__APP_DIR__|${APP_DIR}|g" \
+  "$APP_DIR/reelbot.service" \
+  | sudo tee "/etc/systemd/system/${SERVICE_NAME}.service" > /dev/null
+
 sudo systemctl daemon-reload
 sudo systemctl enable "$SERVICE_NAME"
 

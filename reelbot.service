@@ -5,10 +5,11 @@ Wants=network-online.target
 
 [Service]
 Type=simple
-User=ubuntu
-WorkingDirectory=/home/ubuntu/MP4_Editor
-EnvironmentFile=/home/ubuntu/MP4_Editor/.env
-ExecStart=/home/ubuntu/MP4_Editor/.venv/bin/python bot.py
+User=__USER__
+WorkingDirectory=__APP_DIR__
+# Leading "-" makes the env file optional — bot.py reads .env itself via python-dotenv
+EnvironmentFile=-__APP_DIR__/.env
+ExecStart=__APP_DIR__/.venv/bin/python __APP_DIR__/bot.py
 
 # Restart automatically if it crashes
 Restart=on-failure
