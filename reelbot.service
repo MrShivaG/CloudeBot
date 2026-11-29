@@ -5,10 +5,10 @@ Wants=network-online.target
 
 [Service]
 Type=simple
-User=opc
-WorkingDirectory=/home/opc/MP4_Editor
-EnvironmentFile=/home/opc/MP4_Editor/.env
-ExecStart=/home/opc/MP4_Editor/.venv/bin/python bot.py
+User=ubuntu
+WorkingDirectory=/home/ubuntu/MP4_Editor
+EnvironmentFile=/home/ubuntu/MP4_Editor/.env
+ExecStart=/home/ubuntu/MP4_Editor/.venv/bin/python bot.py
 
 # Restart automatically if it crashes
 Restart=on-failure

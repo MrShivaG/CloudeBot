@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
-# setup.sh — one-shot install for Oracle Linux (VM.Standard.E2.1.Micro)
-# Run as the default user (opc):  bash setup.sh
+# setup.sh — one-shot install for Ubuntu (22.04 LTS or 24.04 LTS)
+# Tested on: ubuntu-22.04, ubuntu-24.04
+# Run as the default user (ubuntu):  bash setup.sh
 set -euo pipefail
 
 APP_DIR="$(cd "$(dirname "$0")" && pwd)"
@@ -8,22 +9,18 @@ VENV="$APP_DIR/.venv"
 SERVICE_NAME="reelbot"
 
 echo "======================================================"
-echo " Reel Builder — Oracle Linux setup"
+echo " Reel Builder — Ubuntu setup"
 echo " App dir : $APP_DIR"
 echo "======================================================"
 
 # ── 1. System packages ────────────────────────────────────────────────────────
 echo ""
 echo "[1/6] Installing system packages…"
-sudo dnf install -y epel-release
-# Enable CodeReady Builder (CRB) — needed by some EPEL deps on OL9
-sudo dnf config-manager --set-enabled ol9_codeready_builder 2>/dev/null \
-  || sudo dnf config-manager --set-enabled ol8_codeready_builder 2>/dev/null \
-  || true
-sudo dnf install -y \
-  python3 python3-pip python3-venv \
+sudo apt-get update -qq
+sudo apt-get install -y \
+  python3 python3-pip python3-venv python3-full \
   ffmpeg \
-  liberation-fonts-common liberation-sans-fonts \
+  fonts-liberation fonts-dejavu-core fonts-noto-core \
   git
 
 # ── 2. Swap (critical on 1 GB RAM) ───────────────────────────────────────────
@@ -83,5 +80,10 @@ echo " Next steps:"
 echo "   1. Edit your secrets:   nano $APP_DIR/.env"
 echo "   2. Place OAuth token:   $APP_DIR/credentials/account1.json"
 echo "   3. Start the bot:       sudo systemctl start $SERVICE_NAME"
-echo "   4. Watch logs:          journalctl -u $SERVICE_NAME -f"
+echo "   4. Watch logs:          sudo journalctl -u $SERVICE_NAME -f"
+echo ""
+echo " Useful commands:"
+echo "   Stop bot:               sudo systemctl stop $SERVICE_NAME"
+echo "   Restart bot:            sudo systemctl restart $SERVICE_NAME"
+echo "   Service status:         sudo systemctl status $SERVICE_NAME"
 echo "======================================================"
