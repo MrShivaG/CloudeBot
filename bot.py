@@ -48,7 +48,7 @@ from telegram.ext import (
     filters,
 )
 
-from job_runner import JobRunner, load_job_data, new_job_id
+from job_runner import JobRunner, load_job_data, new_job_id, COOKIES_DIR
 
 load_dotenv()
 
@@ -85,6 +85,9 @@ _queue_lock    = threading.Lock()           # protects _queue / _active_job
 # A reference to the running Application and its event loop, set in main().
 _app:       Optional[Application] = None
 _event_loop: Optional[asyncio.AbstractEventLoop] = None
+
+# When True, the next document the admin sends is saved as a cookies file.
+_awaiting_cookies: bool = False
 
 
 # ── helpers ───────────────────────────────────────────────────────────────────
@@ -167,6 +170,7 @@ async def cmd_start(update: Update, context: ContextTypes.DEFAULT_TYPE):
         "*Commands:*\n"
         "  /status — show job queue & running job\n"
         "  /cancel `<job_id>` — cancel a queued job\n"
+        "  /cookies — upload a fresh YouTube cookies.txt file\n"
         "  /help — this message",
         parse_mode=ParseMode.MARKDOWN,
     )
@@ -261,16 +265,67 @@ async def cmd_cancel(update: Update, context: ContextTypes.DEFAULT_TYPE):
         )
 
 
+# ── cookies command ───────────────────────────────────────────────────────────
+async def cmd_cookies(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    if not _is_admin(update):
+        return
+    global _awaiting_cookies
+    _awaiting_cookies = True
+    await update.message.reply_text(
+        "🍪 *Cookies upload mode*\n\n"
+        "Send me your `cookies.txt` file now.\n"
+        "Export it from Chrome or Firefox using a cookies extension:\n"
+        "  • Chrome: _Get cookies\\.txt LOCALLY_\n"
+        "  • Firefox: _cookies\\.txt_ by Lennon Hill\n\n"
+        "The file will be saved as `cookies/cookies.txt` on the server.",
+        parse_mode=ParseMode.MARKDOWN,
+    )
+
+
 # ── document handler (the main intake) ───────────────────────────────────────
 async def handle_document(update: Update, context: ContextTypes.DEFAULT_TYPE):
     if not _is_admin(update):
         return
 
+    global _awaiting_cookies
     doc: Document = update.message.document
 
+    # ── cookies upload mode ───────────────────────────────────────────────────
+    if _awaiting_cookies:
+        _awaiting_cookies = False
+
+        if not doc.file_name or not doc.file_name.endswith(".txt"):
+            await update.message.reply_text(
+                "⚠️ Expected a `.txt` file. Cookies upload cancelled.\n"
+                "Run /cookies again and send your `cookies.txt`."
+            )
+            return
+
+        await update.message.reply_text("📥 Saving cookies file…")
+
+        try:
+            cookies_dir = Path(COOKIES_DIR)
+            cookies_dir.mkdir(parents=True, exist_ok=True)
+            dest = cookies_dir / "cookies.txt"
+
+            tg_file = await context.bot.get_file(doc.file_id)
+            await tg_file.download_to_drive(str(dest))
+
+            size_kb = dest.stat().st_size / 1024
+            await update.message.reply_text(
+                f"✅ `cookies.txt` saved! ({size_kb:.1f} KB)\n"
+                f"Path: `{dest}`\n\n"
+                "Use `\"cookies\": \"cookies.txt\"` in your `reel_data.json`.",
+                parse_mode=ParseMode.MARKDOWN,
+            )
+        except Exception as exc:
+            await update.message.reply_text(f"❌ Failed to save cookies: {exc}")
+        return
+
+    # ── normal job JSON intake ────────────────────────────────────────────────
     if not doc.file_name or not doc.file_name.endswith(".json"):
         await update.message.reply_text(
-            "⚠️ Please send a `.json` file (your `reel_data.json`)."
+            "⚠️ Send a `.json` file to queue a job, or /cookies to upload cookies."
         )
         return
 
@@ -373,10 +428,11 @@ def main():
 
     _app = app
 
-    app.add_handler(CommandHandler("start",  cmd_start))
-    app.add_handler(CommandHandler("help",   cmd_help))
-    app.add_handler(CommandHandler("status", cmd_status))
-    app.add_handler(CommandHandler("cancel", cmd_cancel))
+    app.add_handler(CommandHandler("start",   cmd_start))
+    app.add_handler(CommandHandler("help",    cmd_help))
+    app.add_handler(CommandHandler("status",  cmd_status))
+    app.add_handler(CommandHandler("cancel",  cmd_cancel))
+    app.add_handler(CommandHandler("cookies", cmd_cookies))
     app.add_handler(
         MessageHandler(filters.Document.ALL, handle_document)
     )
