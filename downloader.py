@@ -136,9 +136,22 @@ class YouTubeDownloader:
                 return filepath
 
         except DownloadError as e:
-            raise RuntimeError(
-                f"YouTube download failed: {e}"
-            ) from e
+            msg = str(e)
+            # Surface the real cause clearly instead of the secondary symptom.
+            if "Sign in to confirm" in msg or "bot" in msg.lower():
+                raise RuntimeError(
+                    "YouTube blocked the download — cookies required.\n"
+                    "Send /cookies to the bot and upload a fresh cookies.txt."
+                ) from e
+            if "Requested format is not available" in msg:
+                raise RuntimeError(
+                    "No downloadable format found. This usually means:\n"
+                    "  1. Cookies are expired/missing — send /cookies and re-upload.\n"
+                    "  2. The video is private, age-restricted, or region-locked.\n"
+                    "  3. Node.js is not installed on the server (required by yt-dlp).\n"
+                    "     Fix: sudo apt-get install -y nodejs"
+                ) from e
+            raise RuntimeError(f"YouTube download failed: {e}") from e
 
         except Exception as e:
             raise RuntimeError(
