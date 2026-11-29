@@ -349,19 +349,29 @@ def _quick_validate(d: dict):
 
 
 # ── entry point ───────────────────────────────────────────────────────────────
+async def _post_init(app):
+    """
+    PTB calls this coroutine inside the running event loop, before polling
+    starts. We capture that loop here so worker threads can post messages back
+    via asyncio.run_coroutine_threadsafe.
+    Python 3.14 removed the implicit default event loop, so we can no longer
+    call asyncio.get_event_loop() outside of a running loop.
+    """
+    global _event_loop
+    _event_loop = asyncio.get_event_loop()
+
+
 def main():
-    global _app, _event_loop
+    global _app
 
     app = (
         Application.builder()
         .token(BOT_TOKEN)
+        .post_init(_post_init)
         .build()
     )
 
     _app = app
-    # Capture the running event loop so worker threads can schedule coroutines
-    # onto it via asyncio.run_coroutine_threadsafe (PTB v21 removed Application.loop).
-    _event_loop = asyncio.get_event_loop()
 
     app.add_handler(CommandHandler("start",  cmd_start))
     app.add_handler(CommandHandler("help",   cmd_help))
