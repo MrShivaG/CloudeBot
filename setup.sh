@@ -19,12 +19,20 @@ echo "======================================================"
 echo ""
 echo "[1/6] Installing system packages…"
 sudo apt-get update -qq
+
+# Node.js 22 LTS — required by yt-dlp JS runtime and bgutil POT provider
+# (Ubuntu's default nodejs package is too old; use NodeSource)
+if ! node --version 2>/dev/null | grep -qE "^v2[2-9]|^v[3-9][0-9]"; then
+  echo "    Installing Node.js 22 LTS from NodeSource…"
+  curl -fsSL https://deb.nodesource.com/setup_22.x | sudo -E bash -
+fi
+
 sudo apt-get install -y \
   python3 python3-pip python3-venv python3-full \
   ffmpeg \
   nodejs \
   fonts-liberation fonts-dejavu-core fonts-noto-core \
-  git
+  git curl
 
 # ── 2. Swap (critical on 1 GB RAM) ───────────────────────────────────────────
 echo ""
@@ -47,9 +55,31 @@ python3 -m venv "$VENV"
 "$VENV/bin/pip" install --upgrade pip
 "$VENV/bin/pip" install -r "$APP_DIR/requirements.txt"
 
-# ── 4. Directory structure ────────────────────────────────────────────────────
+# ── 4. bgutil POT provider server (script mode) ───────────────────────────────
 echo ""
-echo "[4/6] Creating runtime directories…"
+echo "[4/7] Setting up bgutil PO Token provider…"
+BGUTIL_DIR="$HOME/bgutil-ytdlp-pot-provider"
+BGUTIL_VERSION="2.0.2"
+
+if [ ! -d "$BGUTIL_DIR" ]; then
+  git clone --single-branch --branch "$BGUTIL_VERSION" \
+    https://github.com/Brainicism/bgutil-ytdlp-pot-provider.git \
+    "$BGUTIL_DIR"
+fi
+
+cd "$BGUTIL_DIR/server"
+if [ ! -d node_modules ]; then
+  npm ci
+fi
+if [ ! -f build/main.js ]; then
+  npx tsc
+fi
+cd "$APP_DIR"
+echo "    bgutil provider ready at $BGUTIL_DIR"
+
+# ── 5. Directory structure ────────────────────────────────────────────────────
+echo ""
+echo "[5/7] Creating runtime directories…"
 mkdir -p "$APP_DIR/downloads" \
          "$APP_DIR/clips_out" \
          "$APP_DIR/reels_out" \
@@ -58,9 +88,9 @@ mkdir -p "$APP_DIR/downloads" \
          "$APP_DIR/fonts" \
          "$APP_DIR/logs"
 
-# ── 5. Environment file ───────────────────────────────────────────────────────
+# ── 6. Environment file ───────────────────────────────────────────────────────
 echo ""
-echo "[5/6] Checking .env file…"
+echo "[6/7] Checking .env file…"
 if [ ! -f "$APP_DIR/.env" ]; then
   cp "$APP_DIR/.env.example" "$APP_DIR/.env"
   echo "    Created .env from .env.example — EDIT IT before starting the bot:"
@@ -69,9 +99,9 @@ else
   echo "    .env already exists, skipping."
 fi
 
-# ── 6. Systemd service ────────────────────────────────────────────────────────
+# ── 7. Systemd service ────────────────────────────────────────────────────────
 echo ""
-echo "[6/6] Installing systemd service…"
+echo "[7/7] Installing systemd service…"
 
 # Stop any looping failed instance first
 sudo systemctl stop "$SERVICE_NAME" 2>/dev/null || true

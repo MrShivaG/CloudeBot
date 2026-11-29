@@ -51,6 +51,16 @@ class YouTubeDownloader:
         output_path = Path(output_dir).expanduser().resolve()
         output_path.mkdir(parents=True, exist_ok=True)
 
+        # ── PO Token extractor args ───────────────────────────────────────────
+        # bgutil-ytdlp-pot-provider (script mode) uses Node.js in PATH.
+        # It auto-detects the server clone at ~/bgutil-ytdlp-pot-provider.
+        # The HTTP server takes priority if running on port 4416.
+        # On datacenter IPs, PO token alone is NOT enough — cookies are still
+        # required to pass the "Sign in to confirm" check. Use both together.
+        extractor_args = {
+            "youtube": ["player-client=mweb,tv,web_safari"],
+        }
+
         options = {
             # Format fallback chain:
             # 1. Best separate video+audio (merged to mkv)
@@ -87,8 +97,13 @@ class YouTubeDownloader:
             # FFmpeg location
             "ffmpeg_location": self.ffmpeg,
 
-            # Cookies — bypass bot-detection on server IPs
+            # Cookies — bypass bot-detection on server/datacenter IPs.
+            # Required even when PO token is active on cloud IPs.
             **({"cookiefile": cookies_file} if cookies_file else {}),
+
+            # PO Token provider (bgutil-ytdlp-pot-provider plugin).
+            # Helps with format availability; use with cookies on cloud IPs.
+            "extractor_args": extractor_args,
 
             # Output configuration
             "windowsfilenames": os.name == "nt",
