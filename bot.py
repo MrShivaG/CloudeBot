@@ -307,38 +307,28 @@ async def cmd_upload(update: Update, context: ContextTypes.DEFAULT_TYPE):
     )
 
 
-# ── video file handler ────────────────────────────────────────────────────────
-async def handle_video(update: Update, context: ContextTypes.DEFAULT_TYPE):
-    """Receives the video file in step 2 of the /upload flow."""
-    if not _is_admin(update):
-        return
-
+# ── shared video save + queue logic (used by both handle_video and handle_document) ──
+async def _save_and_queue_video(update, context, video_obj):
+    """
+    Save a video/document object to uploads/ and queue a pipeline job.
+    Consumes _awaiting_upload_video.
+    """
     global _awaiting_upload_video
-
-    if _awaiting_upload_video is None:
-        await update.message.reply_text(
-            "⚠️ No pending upload session. Use /upload to start."
-        )
-        return
 
     job_data = _awaiting_upload_video
     _awaiting_upload_video = None
 
-    # Accept video sent as a file (Document) OR as a compressed video (Video).
-    video_obj = update.message.video or update.message.document
-    if video_obj is None:
-        await update.message.reply_text("⚠️ Could not read the video. Send it as a file (not compressed).")
-        return
-
     file_name = getattr(video_obj, "file_name", None) or "video.mp4"
-    await update.message.reply_text(f"📥 Receiving video `{file_name}`… (this may take a moment)",
-                                    parse_mode=ParseMode.MARKDOWN)
+    await update.message.reply_text(
+        f"📥 Receiving `{file_name}`… \\(this may take a moment\\)",
+        parse_mode=ParseMode.MARKDOWN,
+    )
 
-    # Save to a persistent location (not temp — job_runner needs it to exist during pipeline).
+    # Save to a persistent location — job_runner needs it to exist during the pipeline.
     video_dir = Path("uploads")
     video_dir.mkdir(parents=True, exist_ok=True)
-    job_id    = new_job_id()
-    dest      = video_dir / f"{job_id}_{file_name}"
+    job_id = new_job_id()
+    dest   = video_dir / f"{job_id}_{file_name}"
 
     try:
         tg_file = await context.bot.get_file(video_obj.file_id)
@@ -353,7 +343,7 @@ async def handle_video(update: Update, context: ContextTypes.DEFAULT_TYPE):
         parse_mode=ParseMode.MARKDOWN,
     )
 
-    # Inject the local path into job_data so job_runner skips the download step.
+    # Inject the local path so job_runner skips the download step.
     job_data["local_video"] = str(dest)
 
     entry = JobEntry(
@@ -377,6 +367,23 @@ async def handle_video(update: Update, context: ContextTypes.DEFAULT_TYPE):
         parse_mode=ParseMode.MARKDOWN,
     )
     _start_next_job()
+
+
+# ── video file handler (Telegram compressed video — rare but handle it) ───────
+async def handle_video(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    """Handles videos sent as Telegram's native compressed Video type."""
+    if not _is_admin(update):
+        return
+    if _awaiting_upload_video is None:
+        await update.message.reply_text(
+            "⚠️ No pending upload session. Use /upload to start."
+        )
+        return
+    video_obj = update.message.video
+    if video_obj is None:
+        await update.message.reply_text("⚠️ Could not read the video.")
+        return
+    await _save_and_queue_video(update, context, video_obj)
 
 
 # ── document handler (the main intake) ───────────────────────────────────────
@@ -459,6 +466,12 @@ async def handle_document(update: Update, context: ContextTypes.DEFAULT_TYPE):
             "Send it as a *file* \\(not compressed\\) for best quality\\.",
             parse_mode=ParseMode.MARKDOWN,
         )
+        return
+
+    # ── upload flow: step 2 — receive the video (sent as any Document) ────────
+    if _awaiting_upload_video is not None:
+        # Delegate to the shared video-saving logic via a synthetic call.
+        await _save_and_queue_video(update, context, doc)
         return
 
     # ── normal job JSON intake ────────────────────────────────────────────────
