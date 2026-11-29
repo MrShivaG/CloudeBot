@@ -53,6 +53,7 @@ mkdir -p "$APP_DIR/downloads" \
          "$APP_DIR/clips_out" \
          "$APP_DIR/reels_out" \
          "$APP_DIR/credentials" \
+         "$APP_DIR/cookies" \
          "$APP_DIR/fonts" \
          "$APP_DIR/logs"
 

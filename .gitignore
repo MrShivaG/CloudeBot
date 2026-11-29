@@ -1,6 +1,7 @@
 # -- Secrets -------------------------------------------------------------------
 .env
 credentials/
+cookies/
 
 # -- Runtime output dirs (created automatically at runtime) --------------------
 downloads/

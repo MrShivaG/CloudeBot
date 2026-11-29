@@ -41,6 +41,7 @@ from Uploader import YouTubeUploader
 # ── directories ────────────────────────────────────────────────────────────────
 DOWNLOADS_DIR    = "downloads"
 CREDENTIALS_DIR  = "credentials"
+COOKIES_DIR      = "cookies"
 
 # A single shared APScheduler instance for all deferred uploads.
 # Started once when this module is imported.
@@ -132,8 +133,15 @@ class JobRunner:
 
     def _step_download(self) -> str:
         self.cb("⬇️ *Step 1/3* — Downloading video…")
+
+        # Resolve optional cookies file (relative to COOKIES_DIR).
+        cookies_file = None
+        raw_cookies = self.data.get("cookies")
+        if raw_cookies:
+            cookies_file = str(Path(COOKIES_DIR) / raw_cookies)
+
         dl = downloader.YouTubeDownloader()
-        filepath = dl.download(self.data["url"], self.downloads_dir)
+        filepath = dl.download(self.data["url"], self.downloads_dir, cookies_file=cookies_file)
         self.cb(f"✅ Download complete: `{Path(filepath).name}`")
         return filepath
 

@@ -18,13 +18,18 @@ class YouTubeDownloader:
                 "  or:  sudo dnf install ffmpeg-free  (Fedora EPEL/CRB)"
             )
 
-    def download(self, url: str, output_dir: str) -> str:
+    def download(self, url: str, output_dir: str, cookies_file: str = None) -> str:
         """
         Download a YouTube video in the highest available quality.
 
         Args:
             url: YouTube video URL.
             output_dir: Directory where the video will be saved.
+            cookies_file: Path to a Netscape-format cookies.txt file.
+                          Required on server IPs where YouTube blocks bots.
+                          Export from your browser with a cookies extension,
+                          save as cookies/cookies.txt and reference it in
+                          reel_data.json as "cookies": "cookies.txt".
 
         Returns:
             Absolute path of the downloaded video.
@@ -35,6 +40,13 @@ class YouTubeDownloader:
 
         if not isinstance(output_dir, str) or not output_dir.strip():
             raise ValueError("A valid output directory is required.")
+
+        if cookies_file and not os.path.isfile(cookies_file):
+            raise FileNotFoundError(
+                f"Cookies file not found: {cookies_file}\n"
+                "Export cookies from your browser and save to the path above.\n"
+                "See: https://github.com/yt-dlp/yt-dlp/wiki/FAQ#how-do-i-pass-cookies-to-yt-dlp"
+            )
 
         output_path = Path(output_dir).expanduser().resolve()
         output_path.mkdir(parents=True, exist_ok=True)
@@ -76,6 +88,9 @@ class YouTubeDownloader:
 
             # FFmpeg location
             "ffmpeg_location": self.ffmpeg,
+
+            # Cookies — bypass bot-detection on server IPs
+            **({"cookiefile": cookies_file} if cookies_file else {}),
 
             # Output configuration
             "windowsfilenames": os.name == "nt",
