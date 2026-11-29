@@ -1,0 +1,23 @@
+# -- Secrets -------------------------------------------------------------------
+.env
+credentials/
+
+# -- Runtime output dirs (created automatically at runtime) --------------------
+downloads/
+clips_out/
+reels_out/
+logs/
+
+# -- Python --------------------------------------------------------------------
+.venv/
+__pycache__/
+*.pyc
+*.pyo
+*.pyd
+
+# -- Fonts (user-supplied, not committed) --------------------------------------
+fonts/
+
+# -- OS junk -------------------------------------------------------------------
+.DS_Store
+Thumbs.db

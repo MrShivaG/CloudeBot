@@ -1,0 +1,21 @@
+# ── Video download ─────────────────────────────────────────────────────────────
+yt-dlp==2026.11.23
+
+# ── Video / image processing ───────────────────────────────────────────────────
+moviepy==2.2.1
+Pillow==11.3.0
+numpy==2.5.5
+
+# ── Google / YouTube API ───────────────────────────────────────────────────────
+google-auth==2.63.1
+google-auth-oauthlib>=1.2.1
+google-api-python-client>=2.136.0
+
+# ── Telegram bot ───────────────────────────────────────────────────────────────
+python-telegram-bot==20.8
+
+# ── Job scheduler (upload scheduling) ─────────────────────────────────────────
+APScheduler==3.11.3
+
+# ── Environment / config ───────────────────────────────────────────────────────
+python-dotenv==1.2.4

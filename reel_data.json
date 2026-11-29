@@ -1,0 +1,51 @@
+{
+  "url": "https://www.youtube.com/watch?v=XXXXXXXXXXX",
+
+  "token": "account1.json",
+
+  "starts": ["0:10", "1:30", "3:00", "5:15", "7:40", "9:00"],
+  "ends":   ["1:20", "2:50", "4:30", "6:45", "9:00", "10:30"],
+
+  "template": ["1st", "2nd", "3rd", "4th", "5th", "6th"],
+
+  "Title": [
+    "Clip one title here",
+    "Clip two title here",
+    "Clip three title here",
+    "Clip four title here",
+    "Clip five title here",
+    "Clip six title here"
+  ],
+
+  "description": [
+    "Description for reel 1",
+    "Description for reel 2",
+    "Description for reel 3",
+    "Description for reel 4",
+    "Description for reel 5",
+    "Description for reel 6"
+  ],
+
+  "tags": [
+    ["tag1", "tag2", "tag3"],
+    ["tag1", "tag2"],
+    ["tag1"],
+    ["tag1", "tag4"],
+    ["tag2", "tag5"],
+    ["tag3"]
+  ],
+
+  "schedule": [
+    "2026-12-01T10:00:00+05:30",
+    "2026-12-01T14:00:00+05:30",
+    "2026-12-02T10:00:00+05:30",
+    "2026-12-02T14:00:00+05:30",
+    "2026-12-03T10:00:00+05:30",
+    "2026-12-03T14:00:00+05:30"
+  ],
+
+  "watermark": "@yourchannel",
+
+  "blur": 40,
+  "title_tilt": 2
+}
